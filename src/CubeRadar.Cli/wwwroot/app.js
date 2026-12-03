@@ -386,7 +386,7 @@ function renderList(fresh) {
   document.getElementById("list").innerHTML = rows.map(({ c, rp }) => {
     const color = { Visible: COLORS.visible, OutOfView: COLORS.out, Opening: COLORS.opening }[c.status] || COLORS.gone;
     const hi = heightInfo(dzOf(c, m));
-    const status = t(STATUS_KEY[c.status] || "status.gone") + (c.openedBy ? (c.openedBySelf ? t("status.byYou") : t("status.byPlayer", c.openedBy)) : "");
+    const status = (c.large ? t("cube.large") + " · " : "") + t(STATUS_KEY[c.status] || "status.gone") + (c.openedBy ? (c.openedBySelf ? t("status.byYou") : t("status.byPlayer", c.openedBy)) : "");
     const dist = rp ? `${fmtNum(rp.dist / 100)} m<small>${compass(rp.bearing)} ${Math.round(rp.bearing)}°</small>` : `? m<small>${t("web.ownPosUnknown")}</small>`;
     const heightAge = m && m.zAge > msg.radar.fixFreshSeconds * 1000 ? ` <span class="age">${t("height.age", fmtAge(m.zAge))}</span>` : "";
     const created = c.createdMs ? t("web.exists", fmtAge(r.nowMs - c.createdMs)) : "";
@@ -726,6 +726,14 @@ function draw() {
       ctx.shadowBlur = filled ? 12 : 0;
       marker(x, y, 7 + pulse / 2, heightInfo(dzOf(c, m)).cls, color, filled);
       ctx.shadowBlur = 0;
+      if (c.large) {
+        ctx.strokeStyle = "#e8b84a";
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(x, y, 13, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.lineWidth = 1;
+      }
     } else {
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
@@ -734,7 +742,7 @@ function draw() {
       ctx.lineWidth = 1;
     }
     const hs = heightInfo(dzOf(c, m)).short;
-    if (rp) drawText(x + 11, y - 8, `${fmtNum(rp.dist / 100)} m${hs ? " · " + hs : ""}`, color);
+    if (rp) drawText(x + 11, y - 8, `${c.large ? t("cube.large") + " " : ""}${fmtNum(rp.dist / 100)} m${hs ? " · " + hs : ""}`, color);
   }
 
   // Kibelisks stay put after a cube is collected, so alignment clicks them and nothing else.
@@ -915,7 +923,8 @@ function announce(cubes) {
     return rp ? `${fmtNum(rp.dist / 100)} m ${compass(rp.bearing)}` : `${c.zone || ""} x ${fmtNum(c.x)} y ${fmtNum(c.y)}`;
   }).join(", ");
   if (ui.sound && audio) chime();
-  if (ui.notify) new Notification(cubes.length > 1 ? t("web.cubeMany", cubes.length) : t("web.cubeOne"), { body: text, tag: "cube" });
+  const one = cubes.length === 1 && cubes[0].large ? t("cube.large") : t("web.cubeOne");
+  if (ui.notify) new Notification(cubes.length > 1 ? t("web.cubeMany", cubes.length) : one, { body: text, tag: "cube" });
   document.title = `● Cube: ${text}`;
   setTimeout(() => (document.title = "Cube Radar"), 15000);
 }

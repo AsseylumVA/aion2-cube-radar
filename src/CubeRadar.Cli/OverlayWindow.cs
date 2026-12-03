@@ -903,11 +903,16 @@ internal static class OverlayRenderer
                 (< 0, { } mark) => ("down", mark),
                 _ => ("level", "≈"),
             };
-            var text = $"{dist:0} m {height.Text}".Trim();
+            var text = $"{(c.Large ? UiText.T("cube.large") + " " : "")}{dist:0} m {height.Text}".Trim();
             var p = ToScreen(c.X, c.Y);
             if (Inside(p, cx, cy, r - 4))
             {
                 Marker(g, p.X, p.Y, 6.5f, height.Kind, color, filled: c.Status != nameof(CubeStatus.OutOfView));
+                if (c.Large)
+                {
+                    using var ring = new Pen(Color.FromArgb(230, 232, 184, 74), 1.6f);
+                    g.DrawEllipse(ring, p.X - 11, p.Y - 11, 22, 22);
+                }
                 var measured = MeasureLogical(g, text, label);
                 var lx = p.X + 10;
                 if (lx + measured.Width > Side - 8) lx = p.X - 10 - measured.Width;

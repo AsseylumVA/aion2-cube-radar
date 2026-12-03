@@ -88,8 +88,8 @@ public class RadarEngineTests
         Assert.Equal(2, engine.Snapshot().Cubes.Count);
     }
 
-    /// <summary>Altgard template 1301466 from radar_20261203_235218. It is a normal cube (one key, reward counts
-    /// 1000/10/5/100), absent from the previous signature, so a spawn alone was ignored until the key open.</summary>
+    /// <summary>Altgard template 1301466 from radar_20261203_235218. A configured spawn is shown; the large
+    /// flag is off unless set. An unconfigured copy is learned from the Hidden Cube key.</summary>
     [Fact]
     public void Altgard_template_1301466_shows_when_configured_and_is_learned_from_the_key()
     {
@@ -105,6 +105,14 @@ public class RadarEngineTests
         known.OnFrame(1_000, 0x3436, spawn);
         var shown = Assert.Single(known.Snapshot().Cubes);
         Assert.Equal(1301466u, shown.Template);
+        Assert.False(shown.Large);
+
+        var marked = new RadarEngine(new RadarConfig
+        {
+            CubeTemplates = new() { [1301466] = new CubeTemplate(1301466, "Altgard", "verified", Large: true) },
+        });
+        marked.OnFrame(1_000, 0x3436, spawn);
+        Assert.True(Assert.Single(marked.Snapshot().Cubes).Large);
         Assert.Equal("Altgard", shown.Zone);
         Assert.Equal(nameof(CubeStatus.Visible), shown.Status);
         Assert.Equal(33088u, shown.ObjectId);

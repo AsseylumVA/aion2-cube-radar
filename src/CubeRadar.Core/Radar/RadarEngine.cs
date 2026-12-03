@@ -37,6 +37,8 @@ public sealed class CubeState
     public double? FirstDistance { get; set; }
     public int? MapId { get; set; }
     public string? Note { get; set; }
+    /// <summary>Configured large cube. Small cubes stay false.</summary>
+    public bool Large { get; set; }
 }
 
 public sealed record RingEstimate(double X, double Y, double Uncertainty, long TimeMs, int Events);
@@ -333,6 +335,7 @@ public sealed partial class RadarEngine
             StatusSinceMs = t,
             MapId = MapId,
             FirstDistance = FixFresh(t) ? Units.Planar(SelfFix!.Value.X, SelfFix.Value.Y, x, y) : null,
+            Large = tmpl.Large,
         };
         _cubes[id] = cube;
         _store?.UpsertSighting(cube);
@@ -552,7 +555,7 @@ public sealed partial class RadarEngine
                 }
                 return new CubeView(c.ObjectId, c.Template, c.Zone, c.Learned, c.X, c.Y, c.Z, c.CreatedMs, c.FirstSeenMs, c.LastSeenMs,
                     c.Status.ToString(), c.StatusSinceMs, c.OpenedBy, c.OpenedBySelf, c.MapId, dist, dist3, bearing,
-                    bearing is { } b ? Orientation.Compass(b) : null, c.Z - oz, c.FirstDistance / Units.PerMetre, c.Note);
+                    bearing is { } b ? Orientation.Compass(b) : null, c.Z - oz, c.FirstDistance / Units.PerMetre, c.Note, c.Large);
             }).ToList();
 
             return new RadarSnapshot(
@@ -605,7 +608,8 @@ public sealed record OrientationView(double NorthX, double NorthY, double EastX,
 
 public sealed record CubeView(uint ObjectId, uint Template, string? Zone, string? Learned, double X, double Y, double Z, long CreatedMs,
     long FirstSeenMs, long LastSeenMs, string Status, long StatusSinceMs, uint? OpenedBy, bool OpenedBySelf, int? MapId,
-    double? DistanceM, double? Distance3dM, double? Bearing, string? Compass, double? DzUnits, double? FirstDistanceM, string? Note);
+    double? DistanceM, double? Distance3dM, double? Bearing, string? Compass, double? DzUnits, double? FirstDistanceM, string? Note,
+    bool Large = false);
 
 public sealed record RadarSnapshot(long NowMs, uint? SelfId, int? MapId, string? Zone, FixView? Self, RingView? Ring,
     List<float[]> Trail, List<CubeView> Cubes, List<string> Warnings, OrientationView Orientation, double FixFreshSeconds, long Frames)

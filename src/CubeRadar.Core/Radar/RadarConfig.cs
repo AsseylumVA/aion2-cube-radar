@@ -28,7 +28,7 @@ public enum RecordKind
 
 public sealed record SelfCheckRule(RecordKind Kind, int WithinSeconds, string Hint);
 
-public sealed record CubeTemplate(uint Template, string Zone, string Status);
+public sealed record CubeTemplate(uint Template, string Zone, string Status, bool Large = false);
 
 /// <summary><c>config/radar.json</c> plus the cube signature from <c>config/cubes.json</c>.</summary>
 public sealed class RadarConfig
@@ -123,7 +123,8 @@ public sealed class RadarConfig
             foreach (var t in c.RootElement.GetProperty("templates").EnumerateObject())
             {
                 var id = uint.Parse(t.Name);
-                cubes[id] = new CubeTemplate(id, t.Value.GetProperty("zone").GetString() ?? "?", t.Value.GetProperty("status").GetString() ?? "");
+                var large = t.Value.TryGetProperty("large", out var lg) && lg.ValueKind == JsonValueKind.True;
+                cubes[id] = new CubeTemplate(id, t.Value.GetProperty("zone").GetString() ?? "?", t.Value.GetProperty("status").GetString() ?? "", large);
             }
             if (c.RootElement.TryGetProperty("open_done_item", out var item)) openItem = item.GetProperty("value").GetUInt32();
         }
