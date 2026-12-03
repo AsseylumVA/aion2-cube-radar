@@ -360,10 +360,11 @@ public sealed partial class RadarEngine
 
     private void OnInteraction(ObjectInteraction i, long t)
     {
-        if (i.Done && i.Count == 1 && i.Item == _cfg.OpenDoneItem && _objects.TryGetValue(i.ObjectId, out var o) &&
+        if (i.Done && i.Count >= 1 && i.Item == _cfg.OpenDoneItem && _objects.TryGetValue(i.ObjectId, out var o) &&
             TemplateFor(o.Template) is null)
         {
-            // Opened with the cube key: this template is a cube (e.g. another zone's).
+            // Spent the Hidden Cube key (item 0x259AC523). Verified opens use count 1; a larger count of the same
+            // item is the same signature (a Large Hidden Cube takes several keys).
             Learn(new CubeTemplate(o.Template, _spots?.Nearest(o.X, o.Y, 30_000)?.Zone ?? Zone ?? "?", "key-item"), t);
         }
         if (!_cubes.TryGetValue(i.ObjectId, out var c)) return;

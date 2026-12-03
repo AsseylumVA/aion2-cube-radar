@@ -88,6 +88,48 @@ public class RadarEngineTests
         Assert.Equal(2, engine.Snapshot().Cubes.Count);
     }
 
+    /// <summary>Altgard template 1301466 from radar_20261203_235218. It is a normal cube (one key, reward counts
+    /// 1000/10/5/100), absent from the previous signature, so a spawn alone was ignored until the key open.</summary>
+    [Fact]
+    public void Altgard_template_1301466_shows_when_configured_and_is_learned_from_the_key()
+    {
+        // 34 36 object 33088, kind 04, template 1301466, (120077, 100637, 5944)
+        var spawn = Convert.FromHexString("c082020400dadb13008386ea47498ec44700c0b945000000000000000001010120e6303da20100000000000000000000848c0d14070000");
+        // 3a 36 same object, actor 15766, count 1, item 0x259AC523
+        var opened = Convert.FromHexString("c08202967b0100000023c59a25");
+
+        var known = new RadarEngine(new RadarConfig
+        {
+            CubeTemplates = new() { [1301466] = new CubeTemplate(1301466, "Altgard", "verified") },
+        });
+        known.OnFrame(1_000, 0x3436, spawn);
+        var shown = Assert.Single(known.Snapshot().Cubes);
+        Assert.Equal(1301466u, shown.Template);
+        Assert.Equal("Altgard", shown.Zone);
+        Assert.Equal(nameof(CubeStatus.Visible), shown.Status);
+        Assert.Equal(33088u, shown.ObjectId);
+
+        var learning = new RadarEngine(new RadarConfig { CubeTemplates = new() });
+        var learned = new List<uint>();
+        learning.TemplateLearned += t => learned.Add(t.Template);
+        learning.OnFrame(1_000, 0x3436, spawn);
+        Assert.Empty(learning.Snapshot().Cubes);
+        learning.OnFrame(2_000, 0x3A36, opened);
+        Assert.Equal(new uint[] { 1301466 }, learned);
+        Assert.Equal(nameof(CubeStatus.Opened), learning.Snapshot().Cubes.Single().Status);
+
+        // Same key item with count 5 (several keys). A different item does not learn a template.
+        var several = Convert.FromHexString("c08202967b0500000023c59a25");
+        var notAKey = Convert.FromHexString("c08202967b0500000000000000");
+        var again = new RadarEngine(new RadarConfig { CubeTemplates = new() });
+        again.OnFrame(1_000, 0x3436, spawn);
+        again.OnFrame(2_000, 0x3A36, notAKey);
+        Assert.Empty(again.Snapshot().Cubes);
+        again.OnFrame(3_000, 0x3A36, several);
+        Assert.Equal(1301466u, Assert.Single(again.Templates).Template);
+        Assert.Equal(nameof(CubeStatus.Opened), again.Snapshot().Cubes.Single().Status);
+    }
+
     [Fact]
     public void Bearing_follows_the_configured_north()
     {
