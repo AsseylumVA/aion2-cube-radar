@@ -689,6 +689,10 @@ internal static class Palette
     public static readonly Color Me = SettingsChrome.Accent;
     public static readonly Color Warn = SettingsChrome.Danger;
     public static readonly Color Ink = Color.FromArgb(8, 10, 12);
+    /// <summary>Interior of a small cube. The stroke stays the status color.</summary>
+    public static readonly Color CubeScarlet = Color.FromArgb(255, 42, 54);
+    /// <summary>Interior of a large cube. The stroke stays the status color.</summary>
+    public static readonly Color CubeGold = Color.FromArgb(245, 197, 66);
 }
 
 /// <summary>Draws the mini radar; also used to render a PNG for checking the layout.</summary>
@@ -887,39 +891,33 @@ internal static class OverlayRenderer
         var cubeLabels = new List<RectangleF>();
         foreach (var c in live)
         {
+            // Stroke stays the status color. Interior is scarlet for a small cube, gold for a large one.
+            // The icon is the height: triangle up / down outside the 3 m band, square inside it.
             var color = c.Status switch
             {
                 nameof(CubeStatus.Visible) => Palette.Visible,
                 nameof(CubeStatus.Opening) => Palette.Opening,
                 _ => Palette.OutOfView,
             };
+            var fill = c.Large ? Palette.CubeGold : Palette.CubeScarlet;
             var dist = Math.Sqrt(Math.Pow(c.X - me.X, 2) + Math.Pow(c.Y - me.Y, 2)) / 100;
             var metres = RelativeHeight.Metres(c.DzUnits);
-            var arrow = RelativeHeight.Arrow(metres);
-            (string Kind, string Text) height = (metres, arrow) switch
-            {
-                (null, _) => ("level", ""),
-                (> 0, { } mark) => ("up", mark),
-                (< 0, { } mark) => ("down", mark),
-                _ => ("level", "≈"),
-            };
-            var text = $"{(c.Large ? UiText.T("cube.large") + " " : "")}{dist:0} m {height.Text}".Trim();
+            var kind = metres > RelativeHeight.LevelMetres ? "up"
+                : metres < -RelativeHeight.LevelMetres ? "down"
+                : "level";
+            var text = $"{dist:0} m";
             var p = ToScreen(c.X, c.Y);
             if (Inside(p, cx, cy, r - 4))
             {
-                Marker(g, p.X, p.Y, 6.5f, height.Kind, color, filled: c.Status != nameof(CubeStatus.OutOfView));
-                if (c.Large)
-                {
-                    using var ring = new Pen(Color.FromArgb(230, 232, 184, 74), 1.6f);
-                    g.DrawEllipse(ring, p.X - 11, p.Y - 11, 22, 22);
-                }
+                CubeMarker(g, p.X, p.Y, 6.5f, kind, color, fill, filled: c.Status != nameof(CubeStatus.OutOfView));
+                const float gap = 10f;
                 var measured = MeasureLogical(g, text, label);
-                var lx = p.X + 10;
-                if (lx + measured.Width > Side - 8) lx = p.X - 10 - measured.Width;
+                var lx = p.X + gap;
+                if (lx + measured.Width > Side - 8) lx = p.X - gap - measured.Width;
                 var labelBounds = new RectangleF(lx - 1, p.Y - 9, measured.Width + 2, measured.Height);
                 if (cubeLabels.Any(other => other.IntersectsWith(labelBounds)))
                 {
-                    var alt = Math.Abs(lx - (p.X + 10)) < 1f ? p.X - 10 - measured.Width : p.X + 10;
+                    var alt = Math.Abs(lx - (p.X + gap)) < 1f ? p.X - gap - measured.Width : p.X + gap;
                     var altBounds = new RectangleF(alt - 1, p.Y - 9, measured.Width + 2, measured.Height);
                     if (alt > 4 && alt + measured.Width < Side - 4 && !cubeLabels.Any(other => other.IntersectsWith(altBounds)))
                     {
@@ -936,7 +934,7 @@ internal static class OverlayRenderer
             }
             else
             {
-                // beyond the range: an open chevron on the rim (not a filled triangle, which would read as ▲/▼ height)
+                // beyond the range: an open chevron on the rim, in the cube color (not a filled height triangle)
                 var a = Math.Atan2(p.Y - cy, p.X - cx);
                 var ax = cx + (float)Math.Cos(a) * (r - 7);
                 var ay = cy + (float)Math.Sin(a) * (r - 7);
@@ -1126,15 +1124,23 @@ internal static class OverlayRenderer
         g.DrawLine(pen, x - s * 0.85f, yLine, x + s * 0.85f, yLine);
     }
 
+    /// <summary>
+    /// Same triangle / square as <see cref="Marker"/>, same outer size. Status color is the stroke;
+    /// scarlet or gold is only the interior. Stroke widths match <see cref="Marker"/>.
+    /// </summary>
+    private static void CubeMarker(Graphics g, float x, float y, float s, string kind, Color stroke, Color fill, bool filled)
+    {
+        var pts = MarkerShape(x, y, s, kind);
+        using var brush = new SolidBrush(fill);
+        g.FillPolygon(brush, pts);
+        using var pen = new Pen(stroke, filled ? 2.4f : 1.7f) { LineJoin = LineJoin.Round };
+        g.DrawPolygon(pen, pts);
+    }
+
     /// <summary>Square for "same height", triangle up / down for above / below us.</summary>
     private static void Marker(Graphics g, float x, float y, float s, string kind, Color color, bool filled)
     {
-        PointF[] pts = kind switch
-        {
-            "up" => [new(x, y - s), new(x + s, y + s * 0.8f), new(x - s, y + s * 0.8f)],
-            "down" => [new(x, y + s), new(x + s, y - s * 0.8f), new(x - s, y - s * 0.8f)],
-            _ => [new(x - s * 0.8f, y - s * 0.8f), new(x + s * 0.8f, y - s * 0.8f), new(x + s * 0.8f, y + s * 0.8f), new(x - s * 0.8f, y + s * 0.8f)],
-        };
+        var pts = MarkerShape(x, y, s, kind);
         if (filled)
         {
             using var edge = new Pen(Color.FromArgb(190, Palette.Ink), 2.4f) { LineJoin = LineJoin.Round };
@@ -1148,6 +1154,13 @@ internal static class OverlayRenderer
             g.DrawPolygon(pen, pts);
         }
     }
+
+    private static PointF[] MarkerShape(float x, float y, float s, string kind) => kind switch
+    {
+        "up" => [new(x, y - s), new(x + s, y + s * 0.8f), new(x - s, y + s * 0.8f)],
+        "down" => [new(x, y + s), new(x + s, y - s * 0.8f), new(x - s, y - s * 0.8f)],
+        _ => [new(x - s * 0.8f, y - s * 0.8f), new(x + s * 0.8f, y - s * 0.8f), new(x + s * 0.8f, y + s * 0.8f), new(x - s * 0.8f, y + s * 0.8f)],
+    };
 
     /// <summary>
     /// Draws in device pixels. The world scale would otherwise rasterize the glyphs at 96 DPI and stretch that bitmap,

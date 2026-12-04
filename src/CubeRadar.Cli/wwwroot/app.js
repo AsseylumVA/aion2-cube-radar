@@ -36,6 +36,10 @@ const STATUS_KEY = {
 const COLORS = {};
 for (const k of ["visible", "out", "opening", "gone", "me", "spot", "hist", "text", "muted", "line", "enemy", "kibelisk"])
   COLORS[k] = getComputedStyle(document.documentElement).getPropertyValue("--" + k).trim();
+// Interior only. The stroke stays the status color, and the icon is not resized.
+const CUBE_SCARLET = "#ff2a36";
+const CUBE_GOLD = "#f5c542";
+const cubeFill = (c) => c.large ? CUBE_GOLD : CUBE_SCARLET;
 
 const ui = {
   mode: localStorage.getItem("mode") || "radar",
@@ -386,7 +390,7 @@ function renderList(fresh) {
   document.getElementById("list").innerHTML = rows.map(({ c, rp }) => {
     const color = { Visible: COLORS.visible, OutOfView: COLORS.out, Opening: COLORS.opening }[c.status] || COLORS.gone;
     const hi = heightInfo(dzOf(c, m));
-    const status = (c.large ? t("cube.large") + " · " : "") + t(STATUS_KEY[c.status] || "status.gone") + (c.openedBy ? (c.openedBySelf ? t("status.byYou") : t("status.byPlayer", c.openedBy)) : "");
+    const status = t(STATUS_KEY[c.status] || "status.gone") + (c.openedBy ? (c.openedBySelf ? t("status.byYou") : t("status.byPlayer", c.openedBy)) : "");
     const dist = rp ? `${fmtNum(rp.dist / 100)} m<small>${compass(rp.bearing)} ${Math.round(rp.bearing)}°</small>` : `? m<small>${t("web.ownPosUnknown")}</small>`;
     const heightAge = m && m.zAge > msg.radar.fixFreshSeconds * 1000 ? ` <span class="age">${t("height.age", fmtAge(m.zAge))}</span>` : "";
     const created = c.createdMs ? t("web.exists", fmtAge(r.nowMs - c.createdMs)) : "";
@@ -698,14 +702,19 @@ function draw() {
     frame.spawns = marks;
   }
 
-  // cubes
+  // cubes. Stroke is the status color. Interior is scarlet (small) or gold (large).
+  // The icon is the height: triangle up / down outside 3 m, square inside it.
   const now = Date.now();
   for (const c of r.cubes) {
     let [x, y] = toScreen(c);
     const color = { Visible: COLORS.visible, OutOfView: COLORS.out, Opening: COLORS.opening }[c.status] || COLORS.gone;
+    const fill = cubeFill(c);
     const rp = m ? rel(c, m) : null;
     const inside = x > 12 && x < w - 12 && y > 12 && y < h - 12;
-    if (!inside) { // arrow on the rim
+    const liveCube = c.status === "Visible" || c.status === "Opening" || c.status === "OutOfView";
+    const hi = heightInfo(dzOf(c, m));
+    const cls = hi.cls === "up" || hi.cls === "down" ? hi.cls : "level";
+    if (!inside) {
       const a = Math.atan2(y - h / 2, x - w / 2);
       const rx = w / 2 - 18, ry = h / 2 - 18;
       const k = 1 / Math.max(Math.abs(Math.cos(a)) / rx, Math.abs(Math.sin(a)) / ry);
@@ -714,26 +723,25 @@ function draw() {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(a);
-      ctx.fillStyle = color;
       ctx.beginPath();
       ctx.moveTo(10, 0); ctx.lineTo(-6, 7); ctx.lineTo(-6, -7); ctx.closePath();
+      // Same triangle as before. The status stroke is drawn inside the path so the tip does not grow.
+      ctx.save();
+      ctx.clip();
+      ctx.fillStyle = fill;
       ctx.fill();
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = color;
+      ctx.stroke();
       ctx.restore();
-    } else if (c.status === "Visible" || c.status === "Opening" || c.status === "OutOfView") {
+      ctx.restore();
+    } else if (liveCube) {
       const pulse = c.status === "Opening" ? 3 + 2 * Math.sin(now / 150) : 0;
       const filled = c.status !== "OutOfView";
       ctx.shadowColor = color;
       ctx.shadowBlur = filled ? 12 : 0;
-      marker(x, y, 7 + pulse / 2, heightInfo(dzOf(c, m)).cls, color, filled);
+      marker(x, y, 7 + pulse / 2, cls, color, filled, fill);
       ctx.shadowBlur = 0;
-      if (c.large) {
-        ctx.strokeStyle = "#e8b84a";
-        ctx.lineWidth = 1.6;
-        ctx.beginPath();
-        ctx.arc(x, y, 13, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.lineWidth = 1;
-      }
     } else {
       ctx.strokeStyle = color;
       ctx.lineWidth = 2;
@@ -741,8 +749,7 @@ function draw() {
       line(x - 5, y + 5, x + 5, y - 5);
       ctx.lineWidth = 1;
     }
-    const hs = heightInfo(dzOf(c, m)).short;
-    if (rp) drawText(x + 11, y - 8, `${c.large ? t("cube.large") + " " : ""}${fmtNum(rp.dist / 100)} m${hs ? " · " + hs : ""}`, color);
+    if (rp) drawText(x + 11, y - 8, `${fmtNum(rp.dist / 100)} m`, color);
   }
 
   // Kibelisks stay put after a cube is collected, so alignment clicks them and nothing else.
@@ -825,16 +832,28 @@ function loadSpawnIcon() {
   img.src = "maps/hidden-cube.webp";
 }
 
-/** Square for "same height", triangle up / down for above / below us. */
-function marker(x, y, s, cls, color, filled) {
+/** Up / down triangle outside the 3 m band, square inside it. Stroke is status; fill is size. Outer path is unchanged. */
+function marker(x, y, s, cls, stroke, filled, fill) {
   ctx.beginPath();
   if (cls === "up") { ctx.moveTo(x, y - s); ctx.lineTo(x + s, y + s * 0.8); ctx.lineTo(x - s, y + s * 0.8); }
   else if (cls === "down") { ctx.moveTo(x, y + s); ctx.lineTo(x + s, y - s * 0.8); ctx.lineTo(x - s, y - s * 0.8); }
   else ctx.rect(x - s * 0.85, y - s * 0.85, s * 1.7, s * 1.7);
   ctx.closePath();
-  ctx.lineWidth = 2;
-  if (filled) { ctx.fillStyle = color; ctx.fill(); }
-  else { ctx.strokeStyle = color; ctx.stroke(); }
+  ctx.fillStyle = fill;
+  ctx.strokeStyle = stroke;
+  if (filled) {
+    // Was fill-only, so the path is the outer edge. Keep the 2px stroke inside that edge.
+    ctx.save();
+    ctx.clip();
+    ctx.fill();
+    ctx.lineWidth = 4;
+    ctx.stroke();
+    ctx.restore();
+  } else {
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
   ctx.lineWidth = 1;
 }
 
@@ -867,8 +886,8 @@ function drawHeightStrip(full, h, r, m) {
     const dz = dzs[i];
     const y = mid - Math.max(-range, Math.min(range, dz)) * px;
     const color = { Visible: COLORS.visible, OutOfView: COLORS.out, Opening: COLORS.opening }[c.status];
-    marker(x0 + 22, y, 5, heightInfo(dz).cls, color, c.status !== "OutOfView");
-    drawText(x0 + 31, y + 4, `${dz > 0 ? "+" : ""}${Math.round(dz)}`, color);
+    const hi = heightInfo(dz);
+    marker(x0 + 22, y, 5, hi.cls === "up" || hi.cls === "down" ? hi.cls : "level", color, c.status !== "OutOfView", cubeFill(c));
   });
 }
 
@@ -923,7 +942,7 @@ function announce(cubes) {
     return rp ? `${fmtNum(rp.dist / 100)} m ${compass(rp.bearing)}` : `${c.zone || ""} x ${fmtNum(c.x)} y ${fmtNum(c.y)}`;
   }).join(", ");
   if (ui.sound && audio) chime();
-  const one = cubes.length === 1 && cubes[0].large ? t("cube.large") : t("web.cubeOne");
+  const one = t("web.cubeOne");
   if (ui.notify) new Notification(cubes.length > 1 ? t("web.cubeMany", cubes.length) : one, { body: text, tag: "cube" });
   document.title = `● Cube: ${text}`;
   setTimeout(() => (document.title = "Cube Radar"), 15000);
